@@ -48,6 +48,15 @@ jobs:
             throw "Patch not found at $env:PATCH_PATH. Put numa-webui-zh-cn-localization-only.patch in the repository's patches/ folder."
           }
 
+      - name: Normalize patch line endings
+        shell: pwsh
+        run: |
+          $source = Join-Path $env:GITHUB_WORKSPACE "recipe\$env:PATCH_PATH"
+          $lfPatch = Join-Path $env:RUNNER_TEMP 'numa-webui-zh-cn.patch'
+          $text = [System.IO.File]::ReadAllText($source) -replace "`r`n", "`n" -replace "`r", "`n"
+          [System.IO.File]::WriteAllText($lfPatch, $text, [System.Text.UTF8Encoding]::new($false))
+          Write-Host "Normalized LF patch written to $lfPatch"
+
       - name: Fetch upstream Numa source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,7 +75,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $patch = Join-Path $env:GITHUB_WORKSPACE "recipe\$env:PATCH_PATH"
+          $patch = Join-Path $env:RUNNER_TEMP 'numa-webui-zh-cn.patch'
           git -C source apply --check --whitespace=nowarn $patch
           if ($LASTEXITCODE -ne 0) {
             throw "The patch does not apply to $env:UPSTREAM_REPOSITORY @ $env:UPSTREAM_REF. Use a compatible upstream ref or refresh the patch."
@@ -130,7 +139,7 @@ jobs:
           $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $env:ARTIFACT_NAME.zip" | Set-Content -LiteralPath "$archive.sha256" -Encoding ascii
           $upstreamSha = (& git -C (Join-Path $root 'source') rev-parse HEAD).Trim()
-          $patchFile = Join-Path $root "recipe\$env:PATCH_PATH"
+          $patchFile = Join-Path $env:RUNNER_TEMP 'numa-webui-zh-cn.patch'
           $patchSha = (Get-FileHash -LiteralPath $patchFile -Algorithm SHA256).Hash.ToLowerInvariant()
           @(
             "recipe_commit=$env:BUILD_COMMIT"
@@ -166,6 +175,12 @@ jobs:
         run: |
           test -f "recipe/$PATCH_PATH" || { echo "::error::Patch not found at $PATCH_PATH. Put numa-webui-zh-cn-localization-only.patch in the repository's patches/ folder."; exit 1; }
 
+      - name: Normalize patch line endings
+        shell: bash
+        run: |
+          tr -d '\r' < "$GITHUB_WORKSPACE/recipe/$PATCH_PATH" > "$RUNNER_TEMP/numa-webui-zh-cn.patch"
+          test -s "$RUNNER_TEMP/numa-webui-zh-cn.patch"
+
       - name: Fetch upstream Numa source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -186,8 +201,9 @@ jobs:
       - name: Apply Chinese WebUI patch
         shell: bash
         run: |
-          git -C source apply --check --whitespace=nowarn "recipe/$PATCH_PATH"
-          git -C source apply --whitespace=nowarn "recipe/$PATCH_PATH"
+          patch="$RUNNER_TEMP/numa-webui-zh-cn.patch"
+          git -C source apply --check --whitespace=nowarn "$patch"
+          git -C source apply --whitespace=nowarn "$patch"
           git -C source status --short
 
       - name: Validate the Chinese locale payload
@@ -258,7 +274,7 @@ jobs:
             sha256sum numa-zh-cn-openwrt-arm64.tar.gz > numa-zh-cn-openwrt-arm64.tar.gz.sha256
           )
           upstream_sha=$(git -C source rev-parse HEAD)
-          patch_sha=$(sha256sum "recipe/$PATCH_PATH" | awk '{print $1}')
+          patch_sha=$(sha256sum "$RUNNER_TEMP/numa-webui-zh-cn.patch" | awk '{print $1}')
           printf '%s\n' \
             "recipe_commit=$BUILD_COMMIT" \
             "recipe_ref=$BUILD_REF" \
