@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       upstream_ref:
-        description: 'Numa upstream branch, tag, or commit'
+        description: 'Numa upstream commit/branch/tag (default: the commit this patch targets)'
         required: true
-        default: main
+        default: 80c4fe24e774b4e85d54f603f9f828a732ddd67d
         type: string
   push:
     paths:
@@ -25,7 +25,7 @@ env:
   TARGET: x86_64-pc-windows-msvc
   ARTIFACT_NAME: numa-zh-cn-windows-x86_64
   UPSTREAM_REPOSITORY: razvandimescu/numa
-  UPSTREAM_REF: ${{ github.event.inputs.upstream_ref || 'main' }}
+  UPSTREAM_REF: ${{ github.event.inputs.upstream_ref || '80c4fe24e774b4e85d54f603f9f828a732ddd67d' }}
   PATCH_PATH: patches/numa-webui-zh-cn-localization-only.patch
 
 jobs:
