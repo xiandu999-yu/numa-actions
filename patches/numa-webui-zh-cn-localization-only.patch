@@ -1,5 +1,5 @@
 diff --git a/site/dashboard.html b/site/dashboard.html
-index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10d053946f 100644
+index 7466bd62eafe1feb94da6792954d09deccec3d99..05be1206409909b82cdf98b01b47c13a51a45812 100644
 --- a/site/dashboard.html
 +++ b/site/dashboard.html
 @@ -3,7 +3,7 @@
@@ -90,7 +90,7 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
  function t(key, params) {
    let s = I18N[key];
    if (s == null) return key;
-@@ -995,25 +1009,42 @@ async function setLang(code, en) {
+@@ -995,25 +1009,43 @@ async function setLang(code, en) {
    I18N = Object.assign({}, en, over);
    applyStatic();
  }
@@ -122,12 +122,13 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
    if (sel && manifest.length > 1) {
 -    sel.innerHTML = manifest.map(m => `<option value="${m.code}">${m.native_name}${m.reviewed === false ? ' (beta)' : ''}</option>`).join('');
      sel.style.display = '';
--    sel.onchange = () => { localStorage.setItem('numa-lang', sel.value); setLang(sel.value, en).then(() => typeof refresh === 'function' && refresh()); };
+-    sel.onchange = () => { localStorage.setItem('numa-lang', sel.value); setLang(sel.value, en).then(() => typeof refresh === 'function' && (refresh(), refreshServices())); };
 +    sel.onchange = () => {
 +      localStorage.setItem('numa-lang', sel.value);
 +      setLang(sel.value, en).then(() => {
 +        applyTheme(localStorage.getItem('numa-theme') || 'auto');
 +        if (typeof refresh === 'function') refresh();
++        if (typeof refreshServices === 'function') refreshServices();
 +      });
 +    };
    }
@@ -136,7 +137,7 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
  }
  </script>
  <script>
-@@ -1027,9 +1058,48 @@ const LOG_KEPT = 1000;
+@@ -1027,9 +1059,51 @@ const LOG_KEPT = 1000;
  const rebindAllowed = new Set(); // domains allowlisted this session, so old log rows show "allowed" instead of the button
  let prevTime = null;
  
@@ -163,6 +164,9 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
 +  if (['Failed to fetch', 'Load failed', 'Network request failed', 'NetworkError when attempting to fetch resource.'].includes(raw)) {
 +    return t('error.network');
 +  }
++  if (['signal timed out', 'The operation was aborted due to timeout', 'The operation timed out.'].includes(raw)) {
++    return t('error.timeout');
++  }
 +  let m = raw.match(/^invalid domain '(.*)': (.*)$/s);
 +  if (m) return t('error.invalid_domain', { domain: m[1], detail: localizeApiError(m[2]) });
 +  m = raw.match(/^invalid target '(.*)': (.*)$/s);
@@ -177,7 +181,7 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
 +}
 +
  async function fetchJSON(path) {
-   const res = await fetch(API + path);
+   const res = await fetch(API + path, { signal: AbortSignal.timeout(10000) });
 -  if (!res.ok) throw new Error(res.status);
 +  if (!res.ok) {
 +    const text = await res.text();
@@ -186,7 +190,7 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
    return res.json();
  }
  
-@@ -1050,11 +1120,19 @@ function cycleTheme() {
+@@ -1050,11 +1124,19 @@ function cycleTheme() {
  }
  
  function formatUptime(secs) {
@@ -209,7 +213,7 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
  }
  
  function formatUptimeSub(secs) {
-@@ -1062,10 +1140,10 @@ function formatUptimeSub(secs) {
+@@ -1062,10 +1144,10 @@ function formatUptimeSub(secs) {
    const h = Math.floor((secs % 86400) / 3600);
    const m = Math.floor((secs % 3600) / 60);
    const s = secs % 60;
@@ -224,7 +228,7 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
  }
  
  function formatNumber(n) {
-@@ -1322,6 +1400,24 @@ function filterLogByClient(client) {
+@@ -1321,6 +1403,24 @@ function filterLogByClient(client) {
    applyLogFilter();
  }
  
@@ -249,7 +253,7 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
  function applyLogFilter() {
    const filterSet = logFilterSet();
    if (filterSet !== logFetchFiltered) refresh();
-@@ -1365,7 +1461,7 @@ function applyLogFilter() {
+@@ -1364,7 +1464,7 @@ function applyLogFilter() {
        <td>${formatTime(e.timestamp_epoch)}<br><button class="src-tag" onclick="filterLogByClient(this.textContent)" title="${t('log.client_filter_title')}">${h(shortSrc(e.src))}</button></td>
        <td>${e.query_type}</td>
        <td class="domain-cell" title="${h(e.domain)}">${h(e.domain)}${allowBtn}</td>
@@ -258,7 +262,7 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
        <td><span class="path-tag ${e.transport}">${e.transport}</span></td>
        <td style="white-space:nowrap;"><span style="display:inline-block;width:15px;text-align:center;">${e.dnssec === 'secure' ? '<svg title="' + t('log.dnssec_title') + '" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--emerald)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>' : ''}</span>${e.rescode}</td>
        <td>${formatLatency(e.latency_ms)}</td>
-@@ -1409,13 +1505,13 @@ async function addOverride(event) {
+@@ -1408,13 +1508,13 @@ async function addOverride(event) {
      });
      if (!res.ok) {
        const text = await res.text();
@@ -274,7 +278,7 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
      errEl.style.display = 'block';
    }
    return false;
-@@ -1483,14 +1579,16 @@ async function refresh() {
+@@ -1479,12 +1579,14 @@ async function refresh() {
  
      // Connection status
      document.getElementById('statusDot').className = 'status-dot';
@@ -282,8 +286,6 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
 +    const statusText = document.getElementById('statusText');
 +    statusText.dataset.i18n = 'status.connected';
 +    statusText.textContent = t('status.connected');
- 
-     if (stats.proxy_tld) proxyTld = stats.proxy_tld;
  
      // Stats cards
      const q = stats.queries;
@@ -293,7 +295,7 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
      document.getElementById('uptimeSub').textContent = formatUptimeSub(stats.uptime_secs);
      document.getElementById('headerVersion').textContent = stats.version ? 'v' + stats.version : '';
      document.getElementById('footerUpstream').textContent = stats.upstream || '';
-@@ -1610,7 +1708,9 @@ async function refresh() {
+@@ -1603,7 +1705,9 @@ async function refresh() {
    } catch (err) {
      console.error('[numa dashboard] render failed:', err);
      document.getElementById('statusDot').className = 'status-dot error';
@@ -304,7 +306,7 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
    }
  }
  
-@@ -1652,7 +1752,7 @@ async function postDomain(path, domain, btn) {
+@@ -1665,7 +1769,7 @@ async function postDomain(path, domain, btn) {
        headers: { 'Content-Type': 'application/json' },
        body: JSON.stringify({ domain }),
      });
@@ -313,7 +315,7 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
      if (path === '/rebind/allowlist') rebindAllowed.add(domain);
      refresh();
      return true;
-@@ -1666,6 +1766,24 @@ async function postDomain(path, domain, btn) {
+@@ -1679,6 +1783,24 @@ async function postDomain(path, domain, btn) {
    }
  }
  
@@ -338,7 +340,7 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
  async function checkDomain(event) {
    event.preventDefault();
    const domain = document.getElementById('checkDomainInput').value.trim();
-@@ -1676,18 +1794,18 @@ async function checkDomain(event) {
+@@ -1689,18 +1811,18 @@ async function checkDomain(event) {
      el.style.display = 'block';
      if (result.blocked) {
        el.className = 'check-result-blocked';
@@ -360,7 +362,7 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
    }
    return false;
  }
-@@ -1727,7 +1845,9 @@ function oldestStaleAge(info) {
+@@ -1740,7 +1862,9 @@ function oldestStaleAge(info) {
  // the same mistake as rendering a dead list as "loading".
  function sourceNote(s) {
    if (s.status === 'ok') return '';
@@ -371,7 +373,7 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
    if (s.status === 'pending') {
      return `<span style="color:var(--text-dim);margin-left:0.5rem;">${t('blocking.not_fetched')}</span>`;
    }
-@@ -1740,8 +1860,10 @@ function sourceNote(s) {
+@@ -1753,8 +1877,10 @@ function sourceNote(s) {
  }
  
  function formatStaleAge(secs) {
@@ -384,30 +386,30 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
  }
  
  function blockingSubline(bl, info) {
-@@ -1872,7 +1994,7 @@ function renderServices(entries) {
+@@ -1885,7 +2011,7 @@ function renderServices(entries) {
        `<div class="service-port" style="color:var(--text-dim);display:flex;align-items:center;gap:0.3rem;">` +
          `<span style="display:inline-block;min-width:60px;">${h(r.path)}</span> ` +
          `&rarr; :${parseInt(r.port)||0}` +
 -        (r.strip ? ` <span style="opacity:0.6;">(strip)</span>` : '') +
 +        (r.strip ? ` <span style="opacity:0.6;">(${t('services.strip')})</span>` : '') +
-         (e.name === 'numa' ? '' : ` <button class="btn-delete" onclick="deleteRoute('${h(e.name)}','${h(r.path)}')" title="${t('services.remove_route_title')}" style="font-size:0.65rem;padding:0 0.25rem;min-width:auto;opacity:0.5;">&times;</button>`) +
+         (e.name === 'numa' ? '' : ` <button class="btn-delete" data-name="${h(e.name)}" data-path="${h(r.path)}" onclick="deleteRoute(this.dataset.name, this.dataset.path)" title="${t('services.remove_route_title')}" style="font-size:0.65rem;padding:0 0.25rem;min-width:auto;opacity:0.5;">&times;</button>`) +
        `</div>`
      ).join('');
-@@ -1911,11 +2033,11 @@ async function addRoute(name) {
+@@ -1924,11 +2050,11 @@ async function addRoute(name) {
        headers: { 'Content-Type': 'application/json' },
        body: JSON.stringify({ path, port, strip }),
      });
 -    if (!res.ok) throw new Error(await res.text());
 +    if (!res.ok) throw new Error(localizeApiError((await res.text()) || String(res.status)));
      editingRoute = false;
-     refresh();
+     refreshServices();
    } catch (err) {
 -    errEl.textContent = err.message;
 +    errEl.textContent = localizeApiError(err.message);
      errEl.style.display = 'block';
    }
  }
-@@ -1949,14 +2071,14 @@ async function addService(event) {
+@@ -1962,14 +2088,14 @@ async function addService(event) {
      });
      if (!res.ok) {
        const text = await res.text();
@@ -417,7 +419,7 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
      document.getElementById('svcName').value = '';
      document.getElementById('svcPort').value = '';
      document.getElementById('svcHost').value = '';
-     refresh();
+     refreshServices();
    } catch (err) {
 -    errEl.textContent = err.message;
 +    errEl.textContent = localizeApiError(err.message);
@@ -425,7 +427,7 @@ index 7984333685f2121cb028ff2378d490b7b9ae9730..71ca95b8d90c542fe7b7da13bd545d10
    }
    return false;
 diff --git a/site/locales/en.json b/site/locales/en.json
-index c8d3114f940803fbca8f0f41394c63a2cbe1f1af..919ceb5360d386e1552c9e64e7ae1d9fd1ccb945 100644
+index c8d3114f940803fbca8f0f41394c63a2cbe1f1af..f89a90cf9afcb09cb6e314b64f6782f4325e0760 100644
 --- a/site/locales/en.json
 +++ b/site/locales/en.json
 @@ -1,10 +1,21 @@
@@ -468,7 +470,7 @@ index c8d3114f940803fbca8f0f41394c63a2cbe1f1af..919ceb5360d386e1552c9e64e7ae1d9f
  
    "memory.cache": "Cache",
    "memory.blocklist": "Blocklist",
-@@ -209,5 +231,25 @@
+@@ -209,5 +231,26 @@
    "footer.off": "off",
    "footer.rebind_stripped": "on · {n} stripped",
    "footer.rebind_title_stripped": "Rebind protection removed private IPs from answers — filter the query log by \"stripped\" to see which domains",
@@ -478,6 +480,7 @@ index c8d3114f940803fbca8f0f41394c63a2cbe1f1af..919ceb5360d386e1552c9e64e7ae1d9f
 +  "error.request_failed": "Request failed",
 +  "error.network": "Cannot reach Numa. Check that it is running.",
 +  "error.http": "Request failed (HTTP {status})",
++  "error.timeout": "Request timed out",
 +  "error.invalid_domain": "Invalid domain '{domain}': {detail}",
 +  "error.invalid_target": "Invalid target '{target}': {detail}",
 +  "error.duration_too_large": "Duration {seconds} is too large",
@@ -496,7 +499,7 @@ index c8d3114f940803fbca8f0f41394c63a2cbe1f1af..919ceb5360d386e1552c9e64e7ae1d9f
 +  "error.service_not_found": "Service '{name}' was not found"
  }
 diff --git a/site/locales/zh-cn.json b/site/locales/zh-cn.json
-index e04b8562d02eb3cbb0659ea30996451601d95561..ac36484ac410c5bf7905750d6dd9624d688496f2 100644
+index e04b8562d02eb3cbb0659ea30996451601d95561..e4e7fcf93846185392aa7673094f884c9a4829a7 100644
 --- a/site/locales/zh-cn.json
 +++ b/site/locales/zh-cn.json
 @@ -1,40 +1,68 @@
@@ -603,7 +606,7 @@ index e04b8562d02eb3cbb0659ea30996451601d95561..ac36484ac410c5bf7905750d6dd9624d
    "log.col_time": "时间",
    "log.col_type": "类型",
    "log.col_domain": "域名",
-@@ -66,92 +94,162 @@
+@@ -66,92 +94,163 @@
    "log.col_transport": "传输",
    "log.col_result": "结果",
    "log.col_latency": "延迟",
@@ -806,6 +809,7 @@ index e04b8562d02eb3cbb0659ea30996451601d95561..ac36484ac410c5bf7905750d6dd9624d
 +  "error.request_failed": "请求失败",
 +  "error.network": "无法连接到 Numa，请检查 Numa 是否正在运行。",
 +  "error.http": "请求失败（HTTP {status}）",
++  "error.timeout": "请求超时，请检查 Numa 上游连接或网络状态。",
 +  "error.invalid_domain": "无效域名“{domain}”：{detail}",
 +  "error.invalid_target": "无效目标“{target}”：{detail}",
 +  "error.duration_too_large": "有效期 {seconds} 秒过大",
